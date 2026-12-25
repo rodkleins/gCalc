@@ -34,20 +34,53 @@ describe('dashboard interno de plantas farmacêuticas nos EUA', () => {
     assert.equal(count((x) => x.state === 'PR'), 25);
   });
 
-  it('tem as 134 plantas enriquecidas de NC, Texas e Flórida e 31 alertas FDA', () => {
+  it('tem as 658 plantas Alvo NEO enriquecidas nos 10 clusters e 131 alertas FDA', () => {
     const enr = data.plants.filter((x) => x.enriched);
-    assert.equal(enr.length, 134);
+    assert.equal(enr.length, 658);
+    assert.ok(enr.every((x) => x.profile === 'neo' || x.profile === '503b'));
+    assert.equal(data.plants.filter((x) => x.profile !== 'big' && !x.enriched).length, 0);
     const by = (cl) => enr.filter((x) => x.cluster === cl).length;
-    assert.equal(by('NC (Research Triangle & Região)'), 46);
-    assert.equal(by('Texas'), 38);
-    assert.equal(by('Flórida'), 50);
-    assert.ok(enr.every((x) => x.profile !== 'big'));
+    const expectedEnriched = {
+      'NJ / NY / PA (Corredor Nordeste)': 157,
+      'Outros Estados dos EUA': 111,
+      'Midwest (IN / IL / MI / OH / WI / MN)': 107,
+      'Califórnia (Bay Area / San Diego / SoCal)': 73,
+      'Flórida': 50,
+      'Massachusetts / Nova Inglaterra': 48,
+      'NC (Research Triangle & Região)': 46,
+      'Texas': 38,
+      'MD / DC / VA (BioHealth Capital)': 19,
+      'Porto Rico': 9,
+    };
+    assert.equal(new Set(enr.map((x) => x.cluster)).size, 10);
+    for (const [cl, n] of Object.entries(expectedEnriched)) assert.equal(by(cl), n, cl);
+    const st = (s) => enr.filter((x) => x.digitalStatus === s).length;
+    assert.equal(st('Papel / Dor Detectada'), 52);
+    assert.equal(st('Em Transição / Projeto EBR'), 0);
+    assert.equal(st('Já Usa MES/EBR'), 8);
+    assert.equal(st('QMS Digital / MES Não Confirmado'), 8);
+    assert.equal(st('Sem Sinal Público'), 590);
+    assert.equal(enr.filter((x) => x.digitalStatus === 'Não analisado ainda').length, 0);
+    const big = data.plants.filter((x) => x.profile === 'big');
+    assert.equal(big.length, 214);
+    assert.ok(big.every((x) => !x.enriched && x.digitalStatus === 'Não analisado ainda'));
     const alerts = data.plants.filter((x) => x.fdaAlert);
-    assert.equal(alerts.length, 31);
+    assert.equal(alerts.length, 131);
+    assert.ok(alerts.every((x) => x.enriched));
     const alertBy = (cl) => alerts.filter((x) => x.cluster === cl).length;
-    assert.equal(alertBy('NC (Research Triangle & Região)'), 7);
-    assert.equal(alertBy('Texas'), 11);
-    assert.equal(alertBy('Flórida'), 13);
+    const expectedAlerts = {
+      'NJ / NY / PA (Corredor Nordeste)': 28,
+      'Outros Estados dos EUA': 28,
+      'Midwest (IN / IL / MI / OH / WI / MN)': 17,
+      'Flórida': 13,
+      'Texas': 11,
+      'Massachusetts / Nova Inglaterra': 11,
+      'Califórnia (Bay Area / San Diego / SoCal)': 10,
+      'NC (Research Triangle & Região)': 7,
+      'MD / DC / VA (BioHealth Capital)': 5,
+      'Porto Rico': 1,
+    };
+    for (const [cl, n] of Object.entries(expectedAlerts)) assert.equal(alertBy(cl), n, cl);
     const onFda = (u) => /^https:\/\/(www\.)?fda\.gov\//.test(u || '');
     for (const x of alerts) assert.ok(onFda(x.evidenceUrl) || onFda(x.evidenceUrl2), x.name + ' sem link em fda.gov');
     for (const x of data.plants) assert.doesNotMatch(JSON.stringify(x), /\bVAI\b/, x.name);
@@ -55,8 +88,7 @@ describe('dashboard interno de plantas farmacêuticas nos EUA', () => {
     assert.equal(endeavor.length, 1);
     assert.equal(endeavor[0].fdaAlert, false);
     assert.doesNotMatch(html + app, /\bVAI\b/);
-    assert.ok(app.includes('WL / 483 (fda.gov)'));
-    assert.equal(enr.filter((x) => x.digitalStatus === 'Papel / Dor Detectada').length, 19);
+    assert.ok((html + app).includes('WL / 483 (fda.gov)'));
   });
 
   it('traz os botões e filtros pedidos', () => {
@@ -68,9 +100,9 @@ describe('dashboard interno de plantas farmacêuticas nos EUA', () => {
     }
   });
 
-  it('tem tela cheia, filtro pela área do mapa e painel lateral', () => {
+  it('tem mapa em tela cheia no topo, filtro pela área do mapa e painel lateral', () => {
     for (const s of ['Tela cheia', 'Filtrar pela área do mapa', 'Desativar filtro de área']) assert.ok(html.includes(s), s);
-    for (const id of ['toggle-fullscreen', 'toggle-area', 'area-indicator', 'side-panel', 'side-panel-close', 'map-stage']) {
+    for (const id of ['toggle-fullscreen', 'hud', 'toggle-hud', 'goto-tables', 'toggle-area', 'area-indicator', 'side-panel', 'side-panel-close', 'map-stage']) {
       assert.ok(html.includes('id="' + id + '"'), id);
     }
     assert.match(app, /Sair da tela cheia/);
@@ -82,5 +114,18 @@ describe('dashboard interno de plantas farmacêuticas nos EUA', () => {
     const css = readFileSync(join(dir, 'styles.css'), 'utf8');
     assert.match(css, /#mapa\.is-fullscreen \{\s*position: fixed;\s*inset: 0;\s*z-index: 9999;/);
     assert.match(css, /body\.fs-lock \{ overflow: hidden; \}/);
+  });
+
+  it('mostra o topo map-first e o enriquecimento nacional das 658 Alvo NEO', () => {
+    for (const s2 of ['Plantas farmacêuticas nos EUA', 'Ocultar painel', 'Tabelas e diretório', 'Resumo do enriquecimento nacional — 658 plantas Alvo NEO (10 clusters)']) {
+      assert.ok(html.includes(s2), s2);
+    }
+    assert.doesNotMatch(html + app, /134 plantas/);
+    assert.match(html, /class="map-hero"/);
+    assert.match(app, /fitToFiltered/);
+    assert.match(app, /L\.control\.zoom\(\{ position: 'bottomright' \}\)/);
+    const css = readFileSync(join(dir, 'styles.css'), 'utf8');
+    assert.match(css, /\.map-hero \{[^}]*height: 100vh;/);
+    assert.match(css, /\.hud \{[^}]*position: absolute;/);
   });
 });

@@ -2,7 +2,7 @@
   'use strict';
 
   const ALL = 'Todos';
-  const ENRICHED_ONLY = 'Somente analisadas (NC + TX + FL)';
+  const ENRICHED_ONLY = 'Somente analisadas (658 Alvo NEO)';
   const NOT_ANALYZED = 'Não analisado ainda';
   const DIGITAL_STATUSES = [
     'Papel / Dor Detectada',
@@ -70,6 +70,7 @@
   };
 
   let programmaticMoves = 0;
+  let suppressFit = false;
 
   let map = null;
   let layer = null;
@@ -187,7 +188,7 @@
       parts.push('<dt>Stack detectado</dt><dd>' + esc(p.detectedStack || '—') + '</dd></dl>');
       if (p.evidenceNote) parts.push('<p style="margin-top:0.4rem">' + esc(p.evidenceNote) + '</p>');
     } else {
-      parts.push('<p>Não analisado ainda. O enriquecimento cobre as 134 plantas Alvo NEO de NC, Texas e Flórida.</p>');
+      parts.push('<p>Não analisado ainda. O enriquecimento cobre as 658 plantas Alvo NEO dos 10 clusters; as plantas Big Pharma / Âncora não foram analisadas.</p>');
     }
     parts.push('</div>');
     parts.push('<div class="side-detail"><h4>Alerta FDA</h4>');
@@ -265,7 +266,7 @@
       { v: neo, l: 'Alvo NEO — PME / CDMO', d: 'fabricantes independentes e CDMOs', k: 'neo' },
       { v: b503, l: 'Alvo NEO — 503B', d: 'estéreis registradas na FDA', k: 'b503' },
       { v: big, l: 'Big Pharma / Âncora', d: 'ocultáveis em 1 clique', k: 'big' },
-      { v: enriched, l: 'Plantas enriquecidas', d: 'analisadas em NC + TX + FL', k: '' },
+      { v: enriched, l: 'Plantas enriquecidas', d: '658 Alvo NEO nos 10 clusters', k: '' },
       { v: alerts, l: 'Com alerta FDA', d: 'Warning Letter ou Form 483 (fda.gov)', k: 'alert' },
       { v: paper, l: 'Papel / Dor Detectada', d: 'sinal público de registro em papel', k: '' },
     ];
@@ -355,26 +356,30 @@
 
   function renderEnrichment() {
     const enr = state.plants.filter((p) => p.enriched);
-    const tot = (cl) => enr.filter((p) => !cl || p.cluster === cl).length;
-    const byStatus = (s, cl) => enr.filter((p) => p.digitalStatus === s && (!cl || p.cluster === cl)).length;
     const alerts = (cl) => enr.filter((p) => p.fdaAlert && (!cl || p.cluster === cl)).length;
     const kind = (re, cl) => enr.filter((p) => p.fdaAlert && re.test(p.fdaSignal || '') && (!cl || p.cluster === cl)).length;
-    const [nc, tx, fl] = ENRICHED_CLUSTERS;
-    $('enrich-text').textContent = 'Foram analisadas ' + enr.length + ' plantas Alvo NEO (PME/CDMO e 503B) nos três clusters prioritários — NC (' + tot(nc) + '), Texas (' + tot(tx) + ') e Flórida (' + tot(fl) + ') — quanto à adoção pública de MES/EBR/QMS e a sinais oficiais de inspeção da FDA. Ao todo, ' + alerts() + ' plantas apresentam alerta público da FDA (Warning Letter ou Form 483, fda.gov). As demais ' + (state.plants.length - enr.length) + ' plantas do diretório nacional ainda não foram analisadas e aparecem como “Não analisado ainda”.';
+    const clusters = CLUSTERS.filter((cl) => enr.some((p) => p.cluster === cl));
+    $('enrich-text').textContent = 'Foram analisadas ' + enr.length + ' plantas Alvo NEO (PME/CDMO e 503B) nos ' + clusters.length + ' clusters dos EUA e Porto Rico quanto à adoção pública de MES/EBR/QMS e a sinais oficiais de inspeção da FDA. Ao todo, ' + alerts() + ' plantas apresentam alerta oficial da FDA (Warning Letter ou Form 483, fda.gov). As ' + (state.plants.length - enr.length) + ' plantas Big Pharma / Âncora não foram analisadas e aparecem como “Não analisado ainda”.';
+    const statusCount = (st) => enr.filter((p) => p.digitalStatus === st).length;
     const cards = [
-      { v: tot(nc), l: 'NC analisadas', d: alerts(nc) + ' com alerta FDA' },
-      { v: tot(tx), l: 'Texas analisadas', d: alerts(tx) + ' com alerta FDA' },
-      { v: tot(fl), l: 'Flórida analisadas', d: alerts(fl) + ' com alerta FDA' },
-      { v: alerts(), l: 'Com alerta FDA', d: kind(/Warning Letter/i) + ' com Warning Letter · ' + kind(/483/) },
+      { v: enr.length, l: 'Alvo NEO analisadas', d: clusters.length + ' clusters' },
+      { v: statusCount('Papel / Dor Detectada'), l: 'Papel / Dor Detectada', d: 'sinal público de registro em papel' },
+      { v: statusCount('Já Usa MES/EBR'), l: 'Já Usa MES/EBR', d: statusCount('QMS Digital / MES Não Confirmado') + ' com QMS digital / MES não confirmado' },
+      { v: alerts(), l: 'Com alerta FDA oficial', d: kind(/Warning Letter/i) + ' com Warning Letter · ' + kind(/483/) + ' com Form 483' },
     ];
     $('enrich-cards').innerHTML = cards.map((c) => '<div class="kpi"><div class="kpi-value">' + fmt(c.v) + '</div><div class="kpi-label">' + esc(c.l) + '</div><div class="kpi-detail">' + esc(c.d) + '</div></div>').join('');
-    const rows = DIGITAL_STATUSES.map((s) => [s, byStatus(s, nc), byStatus(s, tx), byStatus(s, fl), byStatus(s)]);
-    rows.push(['Com alerta FDA (WL / 483 (fda.gov))', alerts(nc), alerts(tx), alerts(fl), alerts()]);
-    rows.push(['— com Warning Letter', kind(/Warning Letter/i, nc), kind(/Warning Letter/i, tx), kind(/Warning Letter/i, fl), kind(/Warning Letter/i)]);
-    rows.push(['— com Form 483', kind(/483/, nc), kind(/483/, tx), kind(/483/, fl), kind(/483/)]);
-    $('enrich-table').querySelector('tbody').innerHTML = rows
-      .map((r, i) => '<tr' + (r[0].startsWith('Com alerta') ? ' style="font-weight:700"' : '') + '><td>' + esc(r[0]) + '</td>' + r.slice(1).map((v) => '<td class="num">' + fmt(v) + '</td>').join('') + '</tr>')
-      .join('');
+    const rowFor = (label, cl, bold) => {
+      const ps = enr.filter((p) => !cl || p.cluster === cl);
+      const vals = [ps.length, ...DIGITAL_STATUSES.map((st) => ps.filter((p) => p.digitalStatus === st).length), alerts(cl), kind(/Warning Letter/i, cl), kind(/483/, cl)];
+      const name = cl ? '<button type="button" class="cluster-link" data-cluster="' + esc(cl) + '">' + esc(label) + '</button>' : esc(label);
+      return '<tr' + (bold ? ' style="font-weight:700"' : '') + '><td>' + name + '</td>' + vals.map((v) => '<td class="num">' + fmt(v) + '</td>').join('') + '</tr>';
+    };
+    const order = clusters
+      .map((cl) => ({ cl, n: enr.filter((p) => p.cluster === cl).length }))
+      .sort((a, b) => b.n - a.n)
+      .map((x) => x.cl);
+    $('enrich-table').querySelector('tbody').innerHTML = order.map((cl) => rowFor(cl, cl, false)).join('');
+    $('enrich-table').querySelector('tfoot').innerHTML = rowFor('Total (' + enr.length + ')', null, true);
   }
 
   function renderDirectory(list) {
@@ -421,6 +426,73 @@
       .join('');
   }
 
+  function hudBottom() {
+    const hud = $('hud');
+    if (!hud) return 0;
+    const hero = $('mapa').getBoundingClientRect();
+    let bottom = 0;
+    for (const card of hud.querySelectorAll('.hud-card')) {
+      if (card.hidden || card.offsetParent === null) continue;
+      bottom = Math.max(bottom, card.getBoundingClientRect().bottom - hero.top);
+    }
+    return bottom;
+  }
+
+  function updateHudMetrics() {
+    const b = hudBottom();
+    $('mapa').style.setProperty('--hud-bottom', Math.round(b + 10) + 'px');
+  }
+
+  function panelWidth() {
+    if (!state.panelOpen || window.innerWidth <= 760) return 0;
+    const p = $('side-panel');
+    return p && !p.hidden ? p.getBoundingClientRect().width + 14 : 0;
+  }
+
+  function fitPadding() {
+    const size = map.getSize();
+    let top = Math.round(hudBottom() + 28);
+    // No celular o HUD aberto ocupa quase toda a altura; limita o recuo para o enquadramento não abrir demais.
+    const maxTop = Math.round(size.y * 0.38);
+    if (top > maxTop) top = Math.max(24, maxTop);
+    const side = size.x <= 760 ? 16 : 48;
+    return {
+      paddingTopLeft: [side, top],
+      paddingBottomRight: [Math.round(panelWidth() + side), size.x <= 760 ? 40 : 64],
+    };
+  }
+
+  // Enquadra as plantas que passam nos filtros (exceto o filtro de área), sem mexer quando o filtro de área está ativo.
+  function fitToFiltered(animate) {
+    if (!map || state.areaOn) return;
+    // No celular, recolhe filtros e totais para o mapa enquadrado ficar visível e os pinos clicáveis.
+    if (window.innerWidth <= 760 && isFiltered() && !$('hud-body').hidden) {
+      $('hud-body').hidden = true;
+      $('toggle-hud').textContent = 'Mostrar painel';
+      $('toggle-hud').setAttribute('aria-pressed', 'true');
+    }
+    updateHudMetrics();
+    const list = state.plants.filter((p) => matches(p) && (state.view === 'pr' ? p.state === 'PR' : p.state !== 'PR'));
+    fittingView = true;
+    if (!isFiltered() || list.length === 0) {
+      map.fitBounds(VIEWS[state.view].bounds, { ...fitPadding(), animate: !!animate });
+    } else if (list.length === 1) {
+      map.setView([list[0].lat, list[0].lon], 10, { animate: !!animate });
+    } else {
+      const bounds = L.latLngBounds(list.map((p) => [p.lat, p.lon]));
+      map.fitBounds(bounds, { ...fitPadding(), maxZoom: 11, animate: !!animate });
+    }
+    userMovedMap = false;
+    setTimeout(() => {
+      fittingView = false;
+    }, 80);
+  }
+
+  let lastFitKey = null;
+  function filterKey() {
+    return [state.hideBig, state.fdaOnly, state.q.trim(), state.cluster, state.uf, state.profile, state.op, state.digital, state.view].join('|');
+  }
+
   function render() {
     const list = filteredPlants();
     renderKpis(list);
@@ -435,6 +507,14 @@
     if (state.panelOpen && state.selectedId !== null) {
       const sel = state.plants.find((x) => x.id === state.selectedId);
       if (!sel || !list.some((x) => x.id === sel.id)) closePanel();
+    }
+    updateHudMetrics();
+    const key = filterKey();
+    if (lastFitKey === null) {
+      lastFitKey = key;
+    } else if (key !== lastFitKey) {
+      lastFitKey = key;
+      if (!state.areaOn && !suppressFit) fitToFiltered(true);
     }
   }
 
@@ -538,14 +618,18 @@
       resetFilters(false);
       render();
     }
+    suppressFit = true;
     setView(p.state === 'PR' ? 'pr' : 'us', false);
     map.setView([p.lat, p.lon], p.state === 'PR' ? 11 : 9);
     // Centralizar em uma planta muda a área visível; desliga o filtro de área para não reduzir o dashboard a poucos pontos.
     state.areaOn = false;
     state.areaBounds = null;
     render();
+    suppressFit = false;
+    lastFitKey = filterKey();
+    userMovedMap = true;
     openPanel(p.id);
-    if (!state.fullscreen) $('mapa').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function resetFilters(rerender = true) {
@@ -558,7 +642,12 @@
     $('f-digital').value = ALL;
     $('f-sort').value = 'perfil';
     $('csv-msg').textContent = '';
-    if (rerender) render();
+    if (rerender) {
+      setView('us', false);
+      render();
+      lastFitKey = filterKey();
+      fitToFiltered(true);
+    }
   }
 
   function csvCell(v) {
@@ -649,6 +738,18 @@
       $('toggle-fs-filters').setAttribute('aria-pressed', String(!collapsed));
       refreshSize();
     });
+    $('toggle-hud').addEventListener('click', () => {
+      const body = $('hud-body');
+      const hide = !body.hidden;
+      body.hidden = hide;
+      $('toggle-hud').textContent = hide ? 'Mostrar painel' : 'Ocultar painel';
+      $('toggle-hud').setAttribute('aria-pressed', String(hide));
+      updateHudMetrics();
+    });
+    $('goto-tables').addEventListener('click', (e) => {
+      e.preventDefault();
+      $('analises').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     $('side-panel-close').addEventListener('click', () => closePanel());
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
@@ -666,10 +767,10 @@
     $('page-prev-2').addEventListener('click', () => go(-1));
     $('page-next').addEventListener('click', () => go(1));
     $('page-next-2').addEventListener('click', () => go(1));
-    const pick = (d) => { resetFilters(false); state.digital = d; render(); $('mapa').scrollIntoView({ behavior: 'smooth' }); };
+    const pick = (d) => { resetFilters(false); state.digital = d; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     $('show-enriched').addEventListener('click', () => pick(ENRICHED_ONLY));
     $('show-paper').addEventListener('click', () => pick('Papel / Dor Detectada'));
-    $('show-alerts').addEventListener('click', () => { resetFilters(false); state.fdaOnly = true; render(); $('mapa').scrollIntoView({ behavior: 'smooth' }); });
+    $('show-alerts').addEventListener('click', () => { resetFilters(false); state.fdaOnly = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
 
     document.addEventListener('click', (e) => {
       const t = e.target.closest('[data-cluster],[data-locate],[data-details]');
@@ -682,7 +783,7 @@
         if (state.cluster === 'Porto Rico') setView('pr');
         else if (state.view === 'pr' && state.cluster !== ALL) setView('us');
         render();
-        $('mapa').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       } else if (t.hasAttribute('data-locate')) {
         locate(Number(t.getAttribute('data-locate')));
       } else if (t.hasAttribute('data-details')) {
@@ -698,7 +799,8 @@
       $('map').innerHTML = '<p class="muted" style="padding:1rem;color:#333">Não foi possível carregar o mapa (Leaflet). Os filtros, tabelas e o CSV continuam funcionando.</p>';
       return;
     }
-    map = L.map('map', { preferCanvas: false, worldCopyJump: false, minZoom: 3, scrollWheelZoom: true, zoomSnap: 0.25, zoomDelta: 0.5 });
+    map = L.map('map', { preferCanvas: false, worldCopyJump: false, minZoom: 3, scrollWheelZoom: true, zoomSnap: 0.25, zoomDelta: 0.5, zoomControl: false });
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
     fitRegion('us');
     // CARTO passou a exigir chave de API nos basemaps (marca d'água "API KEY REQUIRED"), por isso usamos o OpenStreetMap.
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -715,8 +817,10 @@
     });
     // Ao mudar o tamanho da janela (ou entrar/sair da tela cheia), reenquadra a região se o usuário ainda não mexeu no mapa.
     map.on('resize', () => {
-      if (!userMovedMap && !state.areaOn) fitRegion(state.view);
+      updateHudMetrics();
+      if (!userMovedMap && !state.areaOn) fitToFiltered(false);
     });
+    window.addEventListener('resize', () => updateHudMetrics());
   }
 
   async function init() {
@@ -740,9 +844,16 @@
     fillSelect('f-profile', [ALL, PROF_LABELS.neo, PROF_LABELS['503b'], PROF_LABELS.big]);
     fillSelect('f-op', [ALL, ...ops]);
     fillSelect('f-digital', [ALL, ENRICHED_ONLY, ...DIGITAL_STATUSES, NOT_ANALYZED]);
+    if (window.innerWidth <= 760) {
+      $('hud-body').hidden = true;
+      $('toggle-hud').textContent = 'Mostrar painel';
+      $('toggle-hud').setAttribute('aria-pressed', 'true');
+    }
     initMap();
     renderEnrichment();
     render();
+    updateHudMetrics();
+    fitToFiltered(false);
     window.__plantasEua = { state, filteredPlants, buildCsv, getMap: () => map };
   }
 

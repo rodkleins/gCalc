@@ -22,125 +22,126 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <a class="skip" href="#mapa">Ir para o mapa</a>
-    <header class="site-header wrap">
-      <div class="brand">
-        <img src="./t2-logo.png" alt="T2 Software" class="logo-t2" width="720" height="115" />
-      </div>
-      <div class="header-copy">
-        <p class="kicker">Uso interno · não indexar</p>
-        <h1>Plantas farmacêuticas nos EUA — levantamento nacional por cluster</h1>
-        <p class="lede">
-          Diretório de 872 plantas verificadas de manufatura farmacêutica, biofarmacêutica, CDMOs e 503B nos EUA e Porto Rico,
-          separado entre alvos comerciais do NEO e Big Pharma, com o enriquecimento MES/EBR/QMS e alertas da FDA de NC, Texas e Flórida.
-        </p>
-      </div>
-      <div class="header-actions">
-        <span class="badge-internal">Uso interno</span>
-      </div>
-    </header>
+    <a class="skip" href="#analises">Ir para as tabelas</a>
+    <h1 class="sr-only">Plantas farmacêuticas nos EUA — levantamento nacional por cluster</h1>
+    <p id="load-status" class="load-status hero-load" role="status">Carregando as plantas…</p>
 
-    <main class="wrap">
-      <p id="load-status" class="load-status" role="status">Carregando as plantas…</p>
+    <section class="map-hero" id="mapa" aria-label="Mapa das plantas farmacêuticas com filtros e totalizadores">
+      <div class="map-stage" id="map-stage">
+        <div id="map" class="map" role="region" aria-label="Mapa das plantas farmacêuticas"></div>
 
-      <section class="card" aria-labelledby="kpi-title">
-        <div class="section-head">
-          <h2 id="kpi-title">Visão geral</h2>
-          <span class="muted" id="kpi-scope">Todas as 872 plantas</span>
-        </div>
-        <div class="kpis" id="kpis"></div>
-      </section>
-
-      <section class="card" id="mapa" aria-labelledby="map-title">
-        <div class="section-head">
-          <h2 id="map-title">Mapa interativo e filtros</h2>
-          <span class="muted" id="filtered-count" data-testid="filtered-count"></span>
-        </div>
-
-        <div class="quick-actions">
-          <button type="button" id="toggle-big" class="primary" aria-pressed="false">Ocultar Big Pharma (Foco NEO)</button>
-          <button type="button" id="toggle-fda" aria-pressed="false">Com Alerta FDA</button>
-          <button type="button" id="download-csv">Baixar CSV (visão filtrada)</button>
-          <button type="button" id="clear-filters" class="ghost">Limpar filtros</button>
-          <span class="muted" id="csv-msg" role="status"></span>
-        </div>
-
-        <div class="filters">
-          <label class="field field-search">
-            <span>Busca livre</span>
-            <input type="search" id="q" placeholder="Nome, cidade, estado, FEI, endereço, evidências ou notas" autocomplete="off" />
-          </label>
-          <label class="field">
-            <span>Cluster</span>
-            <select id="f-cluster"></select>
-          </label>
-          <label class="field">
-            <span>Estado (UF)</span>
-            <select id="f-state"></select>
-          </label>
-          <label class="field">
-            <span>Perfil NEO</span>
-            <select id="f-profile"></select>
-          </label>
-          <label class="field">
-            <span>Tipo de operação</span>
-            <select id="f-op"></select>
-          </label>
-          <label class="field">
-            <span>Sinal MES/EBR</span>
-            <select id="f-digital"></select>
-          </label>
-          <label class="field">
-            <span>Ordenar por</span>
-            <select id="f-sort">
-              <option value="perfil">Perfil NEO</option>
-              <option value="empresa">Empresa (A–Z)</option>
-              <option value="cluster">Cluster</option>
-              <option value="estado">Estado / Cidade</option>
-              <option value="alerta">Alerta FDA primeiro</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="map-toolbar">
-          <div class="segmented" role="group" aria-label="Região do mapa">
-            <button type="button" id="view-us" aria-pressed="true">EUA Continental</button>
-            <button type="button" id="view-pr" aria-pressed="false">Porto Rico</button>
+        <div class="hud" id="hud">
+          <div class="hud-card hud-top">
+            <div class="hud-brand">
+              <img src="./t2-logo.png" alt="T2 Software" class="logo-t2" width="720" height="115" />
+              <div class="hud-title">
+                <strong>Plantas farmacêuticas nos EUA</strong>
+                <span class="badge-internal">Uso interno</span>
+              </div>
+            </div>
+            <div class="segmented" role="group" aria-label="Região do mapa">
+              <button type="button" id="view-us" aria-pressed="true">EUA Continental</button>
+              <button type="button" id="view-pr" aria-pressed="false">Porto Rico</button>
+            </div>
+            <div class="hud-actions">
+              <button type="button" id="toggle-big" class="primary" aria-pressed="false">Ocultar Big Pharma (Foco NEO)</button>
+              <button type="button" id="toggle-fda" aria-pressed="false">Com Alerta FDA</button>
+              <button type="button" id="toggle-area" aria-pressed="false" title="Quando ativo, zoom e arrasto no mapa filtram os totalizadores, as tabelas e o CSV pela área visível">Filtrar pela área do mapa</button>
+              <button type="button" id="download-csv">Baixar CSV</button>
+              <button type="button" id="clear-filters" class="ghost">Limpar filtros</button>
+              <button type="button" id="toggle-hud" aria-pressed="false" aria-controls="hud-body">Ocultar painel</button>
+              <a class="hud-link" id="goto-tables" href="#analises">Tabelas e diretório ↓</a>
+              <button type="button" id="toggle-fullscreen" hidden aria-pressed="false">Tela cheia</button>
+              <button type="button" id="toggle-fs-filters" hidden aria-pressed="true">Ocultar filtros</button>
+            </div>
+            <span class="hud-count" id="filtered-count" data-testid="filtered-count"></span>
           </div>
-          <div class="map-tools">
-            <button type="button" id="toggle-area" aria-pressed="false" title="Quando ativo, zoom e arrasto no mapa filtram KPIs, clusters, diretório e CSV pela área visível">Filtrar pela área do mapa</button>
-            <button type="button" id="toggle-fullscreen" class="primary" aria-pressed="false">Tela cheia</button>
-            <button type="button" id="toggle-fs-filters" aria-pressed="true" hidden>Ocultar filtros</button>
-          </div>
-          <div class="legend" aria-label="Legenda">
-            <span><i class="dot neo"></i>Alvo NEO — PME / CDMO</span>
-            <span><i class="dot b503"></i>Alvo NEO — 503B</span>
-            <span><i class="dot big"></i>Big Pharma / Âncora</span>
-            <span><i class="dot alert"></i>Anel vermelho = alerta FDA</span>
+
+          <div class="hud-card hud-body" id="hud-body">
+            <div class="filters">
+              <label class="field field-search">
+                <span>Busca livre</span>
+                <input type="search" id="q" placeholder="Nome, cidade, estado, FEI, endereço, evidências ou notas" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>Cluster</span>
+                <select id="f-cluster"></select>
+              </label>
+              <label class="field">
+                <span>Estado (UF)</span>
+                <select id="f-state"></select>
+              </label>
+              <label class="field">
+                <span>Perfil NEO</span>
+                <select id="f-profile"></select>
+              </label>
+              <label class="field">
+                <span>Tipo de operação</span>
+                <select id="f-op"></select>
+              </label>
+              <label class="field">
+                <span>Sinal MES/EBR</span>
+                <select id="f-digital"></select>
+              </label>
+              <label class="field">
+                <span>Ordenar por</span>
+                <select id="f-sort">
+                  <option value="perfil">Perfil NEO</option>
+                  <option value="empresa">Empresa (A–Z)</option>
+                  <option value="cluster">Cluster</option>
+                  <option value="estado">Estado / Cidade</option>
+                  <option value="alerta">Alerta FDA primeiro</option>
+                </select>
+              </label>
+            </div>
+            <div class="hud-kpis">
+              <div class="kpis" id="kpis"></div>
+              <span class="hud-scope" id="kpi-scope"></span>
+            </div>
+            <span class="muted" id="csv-msg" role="status"></span>
+            <p class="sr-only" id="map-note"></p>
           </div>
         </div>
-        <p class="muted map-note" id="map-note"></p>
+
         <div class="area-indicator" id="area-indicator" role="status" hidden>
           <span id="area-indicator-text">Filtro pela área do mapa ativo</span>
           <button type="button" id="area-off" class="ghost">Desativar filtro de área</button>
         </div>
-        <div class="map-stage" id="map-stage">
-          <div id="map" class="map" role="region" aria-label="Mapa das plantas farmacêuticas"></div>
-          <aside class="side-panel" id="side-panel" aria-labelledby="side-panel-title" aria-hidden="true" hidden>
-            <div class="side-panel-head">
-              <span class="kicker" id="side-panel-title">Planta selecionada</span>
-              <button type="button" id="side-panel-close" class="side-close" aria-label="Fechar painel lateral">×</button>
-            </div>
-            <div class="side-panel-body" id="side-panel-body"></div>
-          </aside>
+
+        <div class="legend map-legend" aria-label="Legenda">
+          <span><i class="dot neo"></i>Alvo NEO — PME / CDMO</span>
+          <span><i class="dot b503"></i>Alvo NEO — 503B</span>
+          <span><i class="dot big"></i>Big Pharma / Âncora</span>
+          <span><i class="dot alert"></i>Anel vermelho = alerta FDA</span>
         </div>
-        <noscript>O mapa interativo precisa de JavaScript.</noscript>
+
+        <aside class="side-panel" id="side-panel" aria-labelledby="side-panel-title" aria-hidden="true" hidden>
+          <div class="side-panel-head">
+            <span class="kicker" id="side-panel-title">Planta selecionada</span>
+            <button type="button" id="side-panel-close" class="side-close" aria-label="Fechar painel lateral">×</button>
+          </div>
+          <div class="side-panel-body" id="side-panel-body"></div>
+        </aside>
+      </div>
+      <noscript>O mapa interativo precisa de JavaScript.</noscript>
+    </section>
+
+    <main class="wrap below" id="analises">
+      <section class="card intro-card">
+        <div class="section-head">
+          <h2>Sobre este levantamento</h2>
+          <a class="hud-link" href="#mapa">↑ Voltar ao mapa</a>
+        </div>
+        <p class="muted">
+          Diretório de 872 plantas verificadas de manufatura farmacêutica, biofarmacêutica, CDMOs e 503B nos EUA e Porto Rico,
+          separado entre alvos comerciais do NEO e Big Pharma, com o enriquecimento MES/EBR/QMS e alertas oficiais da FDA das 658 plantas Alvo NEO nos 10 clusters.
+        </p>
       </section>
 
       <section class="card" aria-labelledby="cluster-title">
         <div class="section-head">
           <h2 id="cluster-title">Comparativo por cluster farmacêutico</h2>
-          <span class="muted">Clique em um cluster para filtrar por ele</span>
+          <span class="muted">Clique em um cluster para filtrar e voltar ao mapa</span>
         </div>
         <div class="chart-legend legend">
           <span><i class="dot neo"></i>Alvo NEO (PME / CDMO)</span>
@@ -170,7 +171,7 @@
 
       <section class="card" aria-labelledby="enrich-title">
         <div class="section-head">
-          <h2 id="enrich-title">Resumo do enriquecimento — NC + TX + FL (134 Alvo NEO)</h2>
+          <h2 id="enrich-title">Resumo do enriquecimento nacional — 658 plantas Alvo NEO (10 clusters)</h2>
         </div>
         <p class="muted" id="enrich-text"></p>
         <div class="enrich-cards" id="enrich-cards"></div>
@@ -178,18 +179,24 @@
           <table id="enrich-table" class="data-table">
             <thead>
               <tr>
-                <th>Sinal MES/EBR / FDA</th>
-                <th class="num">NC (46)</th>
-                <th class="num">Texas (38)</th>
-                <th class="num">Flórida (50)</th>
-                <th class="num">Total (134)</th>
+                <th>Cluster</th>
+                <th class="num">Alvo NEO analisadas</th>
+                <th class="num">Papel / Dor Detectada</th>
+                <th class="num">Em Transição / Projeto EBR</th>
+                <th class="num">Já Usa MES/EBR</th>
+                <th class="num">QMS Digital / MES Não Confirmado</th>
+                <th class="num">Sem Sinal Público</th>
+                <th class="num">Com alerta FDA (WL / 483 (fda.gov))</th>
+                <th class="num">Warning Letter</th>
+                <th class="num">Form 483</th>
               </tr>
             </thead>
             <tbody></tbody>
+            <tfoot></tfoot>
           </table>
         </div>
         <div class="quick-actions">
-          <button type="button" id="show-enriched">Ver as 134 plantas analisadas (NC + TX + FL)</button>
+          <button type="button" id="show-enriched">Ver as 658 plantas Alvo NEO analisadas</button>
           <button type="button" id="show-alerts" class="ghost">Ver só as com alerta FDA</button>
           <button type="button" id="show-paper" class="ghost">Ver só Papel / Dor Detectada</button>
         </div>
@@ -245,7 +252,7 @@
           <li>Higienização rigorosa contra ruído não farmacêutico: excluídos envasadores/distribuidores de gases medicinais (TRANSFILL, oxigênio USP, Airgas, Linde, Praxair), equipamentos médicos domiciliares (DME/HME), cosméticos, protetores solares, higienizadores OTC, ração medicada/veterinários exclusivos (MEDICATED ANIMAL FEED), farmácias de varejo, radiofarmácias PET e reembaladores puros.</li>
           <li>FDA Registered 503B Outsourcing Facilities (dez/2026): incluídas integralmente todas as 101 instalações ativas registradas na FDA, enriquecidas com endereço/FEI do DECRS quando presentes.</li>
           <li>Research Triangle (NC): preservadas integralmente as 53 plantas verificadas via NCBiotech + anúncios 2025–2026 (incluindo expansões recentes ainda em obra), deduplicadas por FEI e nome normalizado contra o DECRS.</li>
-          <li>Enriquecimento MES/EBR e FDA (25/12/2026), aplicado às 134 plantas Alvo NEO dos clusters NC (46), Texas (38) e Flórida (50): sinais de inspeção consultados por FEI e nome na FDA OII FOIA Electronic Reading Room (Forms 483 e Untitled Letters publicados), na base oficial de Warning Letters da FDA e na tabela oficial de FDA Registered 503B Outsourcing Facilities; sinais de adoção de MES/EBR/QMS verificados em case studies oficiais, comunicados, sites das empresas e vagas públicas. Status atribuído apenas com evidência verificável; sem sinal público, a planta fica como “Sem Sinal Público”. As demais 738 plantas ainda não analisadas aparecem como “Não analisado ainda”.</li>
+          <li>Enriquecimento MES/EBR e FDA (25/12/2026), aplicado às 658 plantas Alvo NEO (PME/CDMO e 503B) dos 10 clusters dos EUA e Porto Rico: sinais de inspeção consultados por FEI e nome na FDA OII FOIA Electronic Reading Room (Forms 483 e Untitled Letters publicados), na base oficial de Warning Letters da FDA e na tabela oficial de FDA Registered 503B Outsourcing Facilities; sinais de adoção de MES/EBR/QMS verificados em case studies oficiais, comunicados, sites das empresas e vagas públicas. Status atribuído apenas com evidência verificável; sem sinal público, a planta fica como “Sem Sinal Público”. As 214 plantas Big Pharma / Âncora não foram analisadas e aparecem como “Não analisado ainda”.</li>
           <li>Geocodificação: centróides oficiais de CEP (ZCTA) e localidades do US Census Bureau Gazetteer 2024 (99,5% em nível de CEP ou cidade; apenas 4 unidades sem CEP/cidade no registro 503B usam centróide estadual). Plantas no mesmo CEP aparecem no mesmo ponto do mapa.</li>
         </ul>
       </section>

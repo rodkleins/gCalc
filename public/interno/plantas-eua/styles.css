@@ -384,3 +384,192 @@ body.fs-lock { overflow: hidden; }
   }
 }
 
+
+/* ---- Topo map-first: mapa em tela cheia com HUD flutuante ---- */
+.sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hero-load { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 1200; background: rgba(9, 7, 13, 0.86); padding: 0.4rem 0.9rem; border-radius: 999px; }
+.hero-load.hidden { display: none; }
+
+.map-hero { position: relative; width: 100%; height: 100vh; height: 100dvh; background: #0c0a12; }
+.map-hero .map-stage { position: absolute; inset: 0; }
+.map-hero .map { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; }
+
+.hud {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.hud-card {
+  pointer-events: auto;
+  background: rgba(12, 9, 20, 0.86);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(168, 85, 247, 0.28);
+  border-radius: 14px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+.hud-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 10px;
+}
+.hud-brand { display: flex; align-items: center; gap: 10px; margin-right: 4px; }
+.hud-brand .logo-t2 { height: 22px; }
+.hud-title { display: flex; align-items: center; gap: 8px; }
+.hud-title strong { font-family: Sora, Manrope, sans-serif; font-size: 0.98rem; letter-spacing: -0.02em; white-space: nowrap; }
+.hud-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hud button, .hud-link { font-size: 0.8rem; padding: 0.32rem 0.7rem; }
+.hud-link {
+  display: inline-block;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--lav);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.hud-link:hover { border-color: var(--primary); }
+.hud-count { margin-left: auto; color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+.hud .segmented button { padding: 0.26rem 0.7rem; }
+
+.hud-body { padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.hud-body[hidden] { display: none; }
+.hud .filters { margin: 0; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.hud .field { font-size: 0.7rem; gap: 0.15rem; }
+.hud .field input, .hud .field select { padding: 0.32rem 0.55rem; font-size: 0.82rem; border-radius: 8px; background: rgba(9, 7, 13, 0.7); }
+.hud-kpis { display: flex; align-items: center; gap: 10px; }
+.hud .kpis { flex: 1; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.hud .kpi {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: rgba(15, 11, 24, 0.75);
+  border-top-width: 2px;
+  min-width: 0;
+}
+.hud .kpi-value { font-size: 1.15rem; }
+.hud .kpi-label { font-size: 0.72rem; margin: 0; line-height: 1.15; color: var(--muted); }
+.hud .kpi-detail { display: none; }
+.hud-scope { display: none; }
+#csv-msg:empty { display: none; }
+.hud #csv-msg { font-size: 0.76rem; }
+
+.map-legend {
+  position: absolute;
+  left: 14px;
+  bottom: 26px;
+  z-index: 1000;
+  background: rgba(12, 9, 20, 0.86);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(168, 85, 247, 0.28);
+  border-radius: 10px;
+  padding: 6px 10px;
+  color: var(--text);
+  font-size: 0.76rem;
+}
+.map-hero .leaflet-bottom.leaflet-left { bottom: 0; }
+.map-hero .area-indicator {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 26px;
+  z-index: 1000;
+  margin: 0;
+  background: rgba(46, 16, 80, 0.9);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.map-hero .side-panel {
+  top: var(--hud-bottom, 170px);
+  right: 14px;
+  bottom: 26px;
+  width: 420px;
+  border: 1px solid rgba(168, 85, 247, 0.28);
+  border-radius: 14px;
+  z-index: 1001;
+}
+
+main.wrap.below { padding-top: 1.2rem; }
+.intro-card p { max-width: 120ch; }
+
+@media (min-width: 1440px) {
+  .hud .filters { grid-template-columns: minmax(220px, 1.7fr) repeat(6, minmax(0, 1fr)); }
+}
+@media (min-width: 1600px) {
+  .map-hero .side-panel { width: 450px; }
+  .hud .kpi-value { font-size: 1.3rem; }
+  .hud .kpi-label { font-size: 0.78rem; }
+}
+@media (min-width: 2200px) {
+  .map-hero .side-panel { width: 480px; }
+  .hud-title strong { font-size: 1.1rem; }
+  .hud button, .hud-link { font-size: 0.88rem; }
+  .hud .kpi-value { font-size: 1.5rem; }
+  .hud .kpi-label { font-size: 0.86rem; }
+}
+
+@media (max-width: 1100px) {
+  .hud .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .hud { top: 8px; left: 8px; right: 8px; gap: 6px; }
+  .hud-top { padding: 6px 8px; }
+  .hud-title strong { font-size: 0.88rem; }
+  .hud-count { margin-left: 0; }
+  .hud-body { max-height: 52vh; overflow-y: auto; }
+  .hud .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hud .field-search { grid-column: span 2; }
+  .hud .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .map-legend { left: 8px; bottom: 22px; flex-direction: column; gap: 2px; font-size: 0.7rem; }
+  .map-hero .side-panel {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 62%;
+    border-radius: 14px 14px 0 0;
+  }
+  .map-hero .area-indicator { left: 8px; right: 8px; transform: none; bottom: auto; top: var(--hud-bottom, 120px); }
+}
+
+/* correções map-first */
+.table-scroll { max-width: 100%; }
+main.wrap.below > * { min-width: 0; max-width: 100%; }
+.hud-top { min-width: 0; }
+.hud-brand { min-width: 0; }
+@media (max-width: 760px) {
+  .hud-brand { flex-wrap: wrap; }
+  .hud-title { flex-wrap: wrap; }
+}
+
+/* indicador de área logo abaixo do HUD, sem cobrir a legenda */
+.map-hero .area-indicator { top: calc(var(--hud-bottom, 170px) + 8px); bottom: auto; z-index: 1002; }
+@media (min-width: 1101px) and (max-width: 1599px) {
+  .hud-top { gap: 4px 6px; padding: 5px 8px; }
+  .hud-actions { gap: 4px; }
+  .hud button, .hud-link { font-size: 0.74rem; padding: 0.26rem 0.5rem; }
+  .hud .segmented button { padding: 0.22rem 0.5rem; }
+  .hud-brand .logo-t2 { height: 18px; }
+  .hud-title strong { font-size: 0.88rem; }
+  .hud-count { font-size: 0.72rem; }
+}
+
+@media (min-width: 1101px) and (max-width: 1599px) {
+  .hud-count { display: none; }
+  .hud-brand .logo-t2 { height: 16px; }
+  .hud-title strong { font-size: 0.82rem; }
+  .badge-internal { font-size: 0.66rem; padding: 0.1rem 0.4rem; }
+  .hud button, .hud-link { font-size: 0.7rem; padding: 0.22rem 0.42rem; }
+  .hud-top { flex-wrap: nowrap; }
+}
