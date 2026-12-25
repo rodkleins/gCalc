@@ -314,3 +314,73 @@ body.fs-lock { overflow: hidden; }
   #mapa.is-fullscreen .map-stage { min-height: 320px; }
   #mapa.is-fullscreen .legend { display: none; }
 }
+
+/* ---- Telas largas e 4K ---- */
+@media (min-width: 1440px) {
+  .filters {
+    grid-template-columns: minmax(220px, 1.7fr) repeat(6, minmax(0, 1fr));
+  }
+  .field-search { grid-column: span 1; }
+  .field select, .field input { min-width: 0; }
+}
+
+@media (min-width: 1600px) {
+  .wrap { width: 96vw; max-width: 3680px; }
+  h1 { font-size: clamp(2rem, 1.9vw, 2.6rem); }
+  .lede { max-width: 120ch; font-size: 1.02rem; }
+  .card { padding: 1.3rem 1.5rem 1.5rem; }
+  h2 { font-size: 1.3rem; }
+
+  .kpis { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0.9rem; }
+  .kpi { padding: 1rem 1.1rem; }
+  .kpi-value { font-size: 2rem; }
+  .kpi-label { font-size: 0.92rem; }
+  .kpi-detail { font-size: 0.8rem; }
+
+  .map { height: clamp(540px, 60vh, 900px); }
+  .side-panel { width: clamp(420px, 24vw, 460px); }
+  #mapa.is-fullscreen .side-panel { width: 450px; }
+
+  main.wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  main.wrap > * { grid-column: 1 / -1; min-width: 0; }
+  main.wrap > section[aria-labelledby="cluster-title"] { grid-column: 1; }
+  main.wrap > section[aria-labelledby="enrich-title"] { grid-column: 2; }
+
+  .chart-row { grid-template-columns: minmax(180px, 280px) 1fr 56px; }
+  .chart-bar { height: 24px; }
+  .chart-label { font-size: 0.9rem; }
+  .data-table { font-size: 0.88rem; }
+  .data-table th, .data-table td { padding: 0.55rem 0.7rem; }
+  .directory .actions { flex-direction: row; flex-wrap: wrap; gap: 0.2rem 0.8rem; }
+  .method { max-width: 150ch; }
+}
+
+@media (min-width: 2200px) {
+  .wrap { width: 96vw; max-width: 3680px; }
+  body { font-size: 1.06rem; }
+  .kpis { gap: 1.1rem; }
+  .kpi { padding: 1.2rem 1.3rem; }
+  .kpi-value { font-size: 2.4rem; }
+  .kpi-label { font-size: 1rem; }
+  .kpi-detail { font-size: 0.86rem; }
+  .map { height: clamp(620px, 62vh, 1100px); }
+  /* Em telas muito largas o mapa fica mais alto para o enquadramento dos EUA não sobrar oceano nas laterais. */
+  @media (min-width: 3000px) {
+    .map { height: clamp(1100px, 68vh, 1500px); }
+  }
+  .side-panel { width: 460px; }
+  .data-table { font-size: 0.95rem; }
+  button { font-size: 0.95rem; }
+  .field { font-size: 0.86rem; }
+  .field input, .field select { font-size: 0.95rem; }
+
+  #mapa.is-fullscreen .side-panel { width: 480px; }
+  #mapa.is-fullscreen .filters {
+    grid-template-columns: minmax(260px, 1.7fr) repeat(6, minmax(0, 1fr));
+  }
+}
+

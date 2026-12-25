@@ -31,10 +31,22 @@
   };
   const COLORS = { neo: '#3b82f6', '503b': '#f59e0b', big: '#94a3b8' };
   const PAGE_SIZE = 50;
+  // Enquadramento por limites: acompanha o tamanho do mapa (telas largas / 4K / tela cheia) sem sobrar oceano.
   const VIEWS = {
-    us: { center: [39.5, -96.5], zoom: 4 },
-    pr: { center: [18.22, -66.45], zoom: 9 },
+    us: { center: [39.5, -96.5], zoom: 4, bounds: [[24.3, -125.2], [49.6, -66.7]] },
+    pr: { center: [18.22, -66.45], zoom: 9, bounds: [[17.85, -67.35], [18.56, -65.2]] },
   };
+  let userMovedMap = false;
+  let fittingView = false;
+
+  function fitRegion(view) {
+    if (!map) return;
+    fittingView = true;
+    map.fitBounds(VIEWS[view].bounds, { padding: [12, 12], animate: false });
+    setTimeout(() => {
+      fittingView = false;
+    }, 50);
+  }
 
   const state = {
     plants: [],
@@ -306,7 +318,10 @@
     state.view = view;
     $('view-us').setAttribute('aria-pressed', String(view === 'us'));
     $('view-pr').setAttribute('aria-pressed', String(view === 'pr'));
-    if (map && fly !== false) map.setView(VIEWS[view].center, VIEWS[view].zoom);
+    if (map && fly !== false) {
+      fitRegion(view);
+      userMovedMap = false;
+    }
   }
 
   function renderClusters(list) {
@@ -683,7 +698,8 @@
       $('map').innerHTML = '<p class="muted" style="padding:1rem;color:#333">Não foi possível carregar o mapa (Leaflet). Os filtros, tabelas e o CSV continuam funcionando.</p>';
       return;
     }
-    map = L.map('map', { preferCanvas: false, worldCopyJump: false, minZoom: 3, scrollWheelZoom: true }).setView(VIEWS.us.center, VIEWS.us.zoom);
+    map = L.map('map', { preferCanvas: false, worldCopyJump: false, minZoom: 3, scrollWheelZoom: true, zoomSnap: 0.25, zoomDelta: 0.5 });
+    fitRegion('us');
     // CARTO passou a exigir chave de API nos basemaps (marca d'água "API KEY REQUIRED"), por isso usamos o OpenStreetMap.
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
@@ -691,6 +707,16 @@
     }).addTo(map);
     layer = L.layerGroup().addTo(map);
     map.on('moveend zoomend', onMapMoved);
+    map.on('dragstart', () => {
+      userMovedMap = true;
+    });
+    map.on('zoomstart', () => {
+      if (!fittingView) userMovedMap = true;
+    });
+    // Ao mudar o tamanho da janela (ou entrar/sair da tela cheia), reenquadra a região se o usuário ainda não mexeu no mapa.
+    map.on('resize', () => {
+      if (!userMovedMap && !state.areaOn) fitRegion(state.view);
+    });
   }
 
   async function init() {
