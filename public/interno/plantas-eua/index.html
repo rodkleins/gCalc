@@ -107,6 +107,11 @@
             <button type="button" id="view-us" aria-pressed="true">EUA Continental</button>
             <button type="button" id="view-pr" aria-pressed="false">Porto Rico</button>
           </div>
+          <div class="map-tools">
+            <button type="button" id="toggle-area" aria-pressed="false" title="Quando ativo, zoom e arrasto no mapa filtram KPIs, clusters, diretório e CSV pela área visível">Filtrar pela área do mapa</button>
+            <button type="button" id="toggle-fullscreen" class="primary" aria-pressed="false">Tela cheia</button>
+            <button type="button" id="toggle-fs-filters" aria-pressed="true" hidden>Ocultar filtros</button>
+          </div>
           <div class="legend" aria-label="Legenda">
             <span><i class="dot neo"></i>Alvo NEO — PME / CDMO</span>
             <span><i class="dot b503"></i>Alvo NEO — 503B</span>
@@ -115,7 +120,20 @@
           </div>
         </div>
         <p class="muted map-note" id="map-note"></p>
-        <div id="map" class="map" role="region" aria-label="Mapa das plantas farmacêuticas"></div>
+        <div class="area-indicator" id="area-indicator" role="status" hidden>
+          <span id="area-indicator-text">Filtro pela área do mapa ativo</span>
+          <button type="button" id="area-off" class="ghost">Desativar filtro de área</button>
+        </div>
+        <div class="map-stage" id="map-stage">
+          <div id="map" class="map" role="region" aria-label="Mapa das plantas farmacêuticas"></div>
+          <aside class="side-panel" id="side-panel" aria-labelledby="side-panel-title" aria-hidden="true" hidden>
+            <div class="side-panel-head">
+              <span class="kicker" id="side-panel-title">Planta selecionada</span>
+              <button type="button" id="side-panel-close" class="side-close" aria-label="Fechar painel lateral">×</button>
+            </div>
+            <div class="side-panel-body" id="side-panel-body"></div>
+          </aside>
+        </div>
         <noscript>O mapa interativo precisa de JavaScript.</noscript>
       </section>
 

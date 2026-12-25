@@ -34,7 +34,7 @@ describe('dashboard interno de plantas farmacêuticas nos EUA', () => {
     assert.equal(count((x) => x.state === 'PR'), 25);
   });
 
-  it('tem as 134 plantas enriquecidas de NC, Texas e Flórida e 32 alertas FDA', () => {
+  it('tem as 134 plantas enriquecidas de NC, Texas e Flórida e 31 alertas FDA', () => {
     const enr = data.plants.filter((x) => x.enriched);
     assert.equal(enr.length, 134);
     const by = (cl) => enr.filter((x) => x.cluster === cl).length;
@@ -42,7 +42,20 @@ describe('dashboard interno de plantas farmacêuticas nos EUA', () => {
     assert.equal(by('Texas'), 38);
     assert.equal(by('Flórida'), 50);
     assert.ok(enr.every((x) => x.profile !== 'big'));
-    assert.equal(data.plants.filter((x) => x.fdaAlert).length, 32);
+    const alerts = data.plants.filter((x) => x.fdaAlert);
+    assert.equal(alerts.length, 31);
+    const alertBy = (cl) => alerts.filter((x) => x.cluster === cl).length;
+    assert.equal(alertBy('NC (Research Triangle & Região)'), 7);
+    assert.equal(alertBy('Texas'), 11);
+    assert.equal(alertBy('Flórida'), 13);
+    const onFda = (u) => /^https:\/\/(www\.)?fda\.gov\//.test(u || '');
+    for (const x of alerts) assert.ok(onFda(x.evidenceUrl) || onFda(x.evidenceUrl2), x.name + ' sem link em fda.gov');
+    for (const x of data.plants) assert.doesNotMatch(JSON.stringify(x), /\bVAI\b/, x.name);
+    const endeavor = data.plants.filter((x) => x.name === 'Endeavor Pharma Services' && x.city === 'Morrisville');
+    assert.equal(endeavor.length, 1);
+    assert.equal(endeavor[0].fdaAlert, false);
+    assert.doesNotMatch(html + app, /\bVAI\b/);
+    assert.ok(app.includes('WL / 483 (fda.gov)'));
     assert.equal(enr.filter((x) => x.digitalStatus === 'Papel / Dor Detectada').length, 19);
   });
 
@@ -53,5 +66,21 @@ describe('dashboard interno de plantas farmacêuticas nos EUA', () => {
     for (const id of ['f-cluster', 'f-state', 'f-profile', 'f-op', 'f-digital', 'q', 'f-sort', 'download-csv']) {
       assert.ok(html.includes('id="' + id + '"'), id);
     }
+  });
+
+  it('tem tela cheia, filtro pela área do mapa e painel lateral', () => {
+    for (const s of ['Tela cheia', 'Filtrar pela área do mapa', 'Desativar filtro de área']) assert.ok(html.includes(s), s);
+    for (const id of ['toggle-fullscreen', 'toggle-area', 'area-indicator', 'side-panel', 'side-panel-close', 'map-stage']) {
+      assert.ok(html.includes('id="' + id + '"'), id);
+    }
+    assert.match(app, /Sair da tela cheia/);
+    assert.match(app, /map\.on\('moveend zoomend'/);
+    assert.match(app, /getBounds\(\)/);
+    assert.match(app, /invalidateSize/);
+    assert.match(app, /e\.key !== 'Escape'/);
+    assert.doesNotMatch(app, /bindPopup/);
+    const css = readFileSync(join(dir, 'styles.css'), 'utf8');
+    assert.match(css, /#mapa\.is-fullscreen \{\s*position: fixed;\s*inset: 0;\s*z-index: 9999;/);
+    assert.match(css, /body\.fs-lock \{ overflow: hidden; \}/);
   });
 });
