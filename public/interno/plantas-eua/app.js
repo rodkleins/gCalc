@@ -1,0 +1,541 @@
+(() => {
+  'use strict';
+
+  const ALL = 'Todos';
+  const ENRICHED_ONLY = 'Somente analisadas (NC + TX + FL)';
+  const NOT_ANALYZED = 'Não analisado ainda';
+  const DIGITAL_STATUSES = [
+    'Papel / Dor Detectada',
+    'Em Transição / Projeto EBR',
+    'Já Usa MES/EBR',
+    'QMS Digital / MES Não Confirmado',
+    'Sem Sinal Público',
+  ];
+  const CLUSTERS = [
+    'NJ / NY / PA (Corredor Nordeste)',
+    'Midwest (IN / IL / MI / OH / WI / MN)',
+    'Outros Estados dos EUA',
+    'NC (Research Triangle & Região)',
+    'Califórnia (Bay Area / San Diego / SoCal)',
+    'Massachusetts / Nova Inglaterra',
+    'Flórida',
+    'Texas',
+    'MD / DC / VA (BioHealth Capital)',
+    'Porto Rico',
+  ];
+  const ENRICHED_CLUSTERS = ['NC (Research Triangle & Região)', 'Texas', 'Flórida'];
+  const PROF_LABELS = {
+    neo: 'Alvo NEO — PME / CDMO',
+    '503b': 'Alvo NEO — 503B',
+    big: 'Big Pharma / Âncora',
+  };
+  const COLORS = { neo: '#3b82f6', '503b': '#f59e0b', big: '#94a3b8' };
+  const PAGE_SIZE = 50;
+  const VIEWS = {
+    us: { center: [39.5, -96.5], zoom: 4 },
+    pr: { center: [18.22, -66.45], zoom: 9 },
+  };
+
+  const state = {
+    plants: [],
+    hideBig: false,
+    fdaOnly: false,
+    q: '',
+    cluster: ALL,
+    uf: ALL,
+    profile: ALL,
+    op: ALL,
+    digital: ALL,
+    sort: 'perfil',
+    page: 1,
+    view: 'us',
+    selectedId: null,
+    expandedId: null,
+  };
+
+  let map = null;
+  let layer = null;
+  const markers = new Map();
+
+  const $ = (id) => document.getElementById(id);
+
+  function esc(v) {
+    return String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function norm(s) {
+    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  function fmt(n) {
+    return Number(n).toLocaleString('pt-BR');
+  }
+
+  function profClass(p) {
+    return p === 'neo' ? 'neo' : p === '503b' ? 'b503' : 'big';
+  }
+
+  function digitalClass(s) {
+    if (s === 'Papel / Dor Detectada') return 'paper';
+    if (s === 'Já Usa MES/EBR' || s === 'QMS Digital / MES Não Confirmado' || s === 'Em Transição / Projeto EBR') return 'digital';
+    return 'neutral';
+  }
+
+  function mapsHref(p) {
+    return 'https://www.google.com/maps/search/?api=1&query=' + p.lat + ',' + p.lon;
+  }
+
+  function safeUrl(u) {
+    return /^https?:\/\//i.test(u || '') ? u : '';
+  }
+
+  function link(href, label) {
+    const u = safeUrl(href);
+    if (!u) return '';
+    return '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>';
+  }
+
+  function alertKind(p) {
+    if (!p.fdaAlert) return '';
+    const s = p.fdaSignal || '';
+    const kinds = [];
+    if (/Warning Letter/i.test(s)) kinds.push('Warning Letter');
+    if (/483/.test(s)) kinds.push('Form 483');
+    if (/\bVAI\b/.test(s)) kinds.push('VAI');
+    return kinds.join(' + ') || 'Alerta FDA';
+  }
+
+  function plantCard(p, compact) {
+    const parts = [];
+    parts.push('<div class="plant-card">');
+    parts.push('<h3>' + esc(p.name) + '</h3>');
+    parts.push('<div class="badges"><span class="tag ' + profClass(p.profile) + '">' + esc(PROF_LABELS[p.profile]) + '</span>');
+    parts.push('<span class="tag ' + digitalClass(p.digitalStatus) + '">MES/EBR: ' + esc(p.digitalStatus) + '</span>');
+    if (p.fdaAlert) parts.push('<span class="tag alert">Alerta FDA · ' + esc(alertKind(p)) + '</span>');
+    parts.push('</div>');
+    parts.push('<dl>');
+    parts.push('<dt>Endereço</dt><dd>' + esc(p.address) + '</dd>');
+    parts.push('<dt>Cidade / UF</dt><dd>' + esc(p.city) + ', ' + esc(p.state) + (p.zip ? ' ' + esc(p.zip) : '') + '</dd>');
+    parts.push('<dt>FEI</dt><dd>' + (p.fei ? esc(p.fei) : '—') + '</dd>');
+    parts.push('<dt>Cluster</dt><dd>' + esc(p.cluster) + '</dd>');
+    parts.push('<dt>Tipo de operação</dt><dd>' + esc(p.opType) + '</dd>');
+    parts.push('<dt>Fonte</dt><dd>' + esc(p.source) + '</dd>');
+    if (p.enriched) {
+      parts.push('<dt>Stack detectado</dt><dd>' + esc(p.detectedStack || '—') + '</dd>');
+      parts.push('<dt>Sinal FDA</dt><dd>' + esc(p.fdaSignal || '—') + '</dd>');
+    } else {
+      parts.push('<dt>Enriquecimento</dt><dd>Não analisado ainda</dd>');
+    }
+    parts.push('</dl>');
+    if (p.enriched && p.evidenceNote) parts.push('<div class="note">' + esc(p.evidenceNote) + '</div>');
+    const links = [
+      link(mapsHref(p), 'Abrir no Google Maps'),
+      link(p.url, 'Site / Referência oficial'),
+      link(p.evidenceUrl, 'Fonte da evidência'),
+      link(p.evidenceUrl2, 'Evidência complementar'),
+    ].filter(Boolean);
+    parts.push('<div class="links">' + links.join('') + '</div>');
+    if (!compact) {
+      parts.push('<div class="links"><button type="button" class="link-btn" data-locate="' + p.id + '">Ver no mapa</button></div>');
+    }
+    parts.push('</div>');
+    return parts.join('');
+  }
+
+  function matches(p) {
+    if (state.hideBig && p.profile === 'big') return false;
+    if (state.fdaOnly && !p.fdaAlert) return false;
+    if (state.cluster !== ALL && p.cluster !== state.cluster) return false;
+    if (state.uf !== ALL && p.state !== state.uf) return false;
+    if (state.profile !== ALL && PROF_LABELS[p.profile] !== state.profile) return false;
+    if (state.op !== ALL && p.opType !== state.op) return false;
+    if (state.digital === ENRICHED_ONLY) {
+      if (!p.enriched) return false;
+    } else if (state.digital !== ALL && p.digitalStatus !== state.digital) return false;
+    const nq = norm(state.q.trim());
+    if (nq) {
+      const hay = norm([p.name, p.city, p.state, p.zip, p.fei, p.address, p.cluster, p.opType, p.digitalStatus, p.detectedStack, p.fdaSignal, p.evidenceNote].join(' '));
+      const terms = nq.split(/\s+/);
+      if (!terms.every((t) => hay.includes(t))) return false;
+    }
+    return true;
+  }
+
+  function filteredPlants() {
+    const list = state.plants.filter(matches);
+    const order = { neo: 0, '503b': 1, big: 2 };
+    const byName = (a, b) => a.name.localeCompare(b.name, 'pt-BR');
+    return list.sort((a, b) => {
+      if (state.sort === 'empresa') return byName(a, b);
+      if (state.sort === 'cluster') return a.cluster.localeCompare(b.cluster, 'pt-BR') || byName(a, b);
+      if (state.sort === 'estado') return a.state.localeCompare(b.state) || a.city.localeCompare(b.city) || byName(a, b);
+      if (state.sort === 'alerta') return Number(b.fdaAlert) - Number(a.fdaAlert) || order[a.profile] - order[b.profile] || byName(a, b);
+      return order[a.profile] - order[b.profile] || a.cluster.localeCompare(b.cluster, 'pt-BR') || byName(a, b);
+    });
+  }
+
+  function isFiltered() {
+    return state.hideBig || state.fdaOnly || state.q.trim() !== '' || state.cluster !== ALL || state.uf !== ALL || state.profile !== ALL || state.op !== ALL || state.digital !== ALL;
+  }
+
+  function renderKpis(list) {
+    const total = state.plants.length;
+    const c = (fn, arr = list) => arr.filter(fn).length;
+    const neo = c((p) => p.profile === 'neo');
+    const b503 = c((p) => p.profile === '503b');
+    const big = c((p) => p.profile === 'big');
+    const enriched = c((p) => p.enriched);
+    const alerts = c((p) => p.fdaAlert);
+    const paper = c((p) => p.digitalStatus === 'Papel / Dor Detectada');
+    const states = new Set(list.map((p) => p.state)).size;
+    const items = [
+      { v: list.length, l: 'Plantas exibidas', d: 'de ' + fmt(total) + ' verificadas · ' + states + ' UF', k: '' },
+      { v: neo + b503, l: 'Alvo NEO (PME/CDMO + 503B)', d: Math.round(((neo + b503) / Math.max(1, list.length)) * 100) + '% das exibidas', k: 'target' },
+      { v: neo, l: 'Alvo NEO — PME / CDMO', d: 'fabricantes independentes e CDMOs', k: 'neo' },
+      { v: b503, l: 'Alvo NEO — 503B', d: 'estéreis registradas na FDA', k: 'b503' },
+      { v: big, l: 'Big Pharma / Âncora', d: 'ocultáveis em 1 clique', k: 'big' },
+      { v: enriched, l: 'Plantas enriquecidas', d: 'analisadas em NC + TX + FL', k: '' },
+      { v: alerts, l: 'Com alerta FDA', d: 'Warning Letter, Form 483 ou VAI', k: 'alert' },
+      { v: paper, l: 'Papel / Dor Detectada', d: 'sinal público de registro em papel', k: '' },
+    ];
+    $('kpis').innerHTML = items
+      .map((i) => '<div class="kpi ' + i.k + '" data-kpi="' + esc(i.l) + '"><div class="kpi-value">' + fmt(i.v) + '</div><div class="kpi-label">' + esc(i.l) + '</div><div class="kpi-detail">' + esc(i.d) + '</div></div>')
+      .join('');
+    $('kpi-scope').textContent = isFiltered() ? 'Conforme os filtros: ' + fmt(list.length) + ' de ' + fmt(total) + ' plantas' : 'Todas as ' + fmt(total) + ' plantas';
+    $('filtered-count').textContent = fmt(list.length) + ' de ' + fmt(total) + ' plantas na visão atual';
+  }
+
+  function pinIcon(p) {
+    const size = p.profile === 'big' ? 9 : p.profile === '503b' ? 12 : 11;
+    const cls = 'pin ' + (p.fdaAlert ? 'alert' : '') + (state.selectedId === p.id ? ' selected' : '');
+    return L.divIcon({
+      className: '',
+      html: '<div class="' + cls + '" style="width:' + size + 'px;height:' + size + 'px;background:' + COLORS[p.profile] + ';opacity:' + (p.profile === 'big' && !p.fdaAlert ? 0.75 : 0.95) + '"></div>',
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size / 2],
+      popupAnchor: [0, -size / 2],
+    });
+  }
+
+  function renderMap(list) {
+    if (!map) return;
+    layer.clearLayers();
+    markers.clear();
+    const draw = { big: 0, neo: 1, '503b': 2 };
+    const visible = list
+      .filter((p) => (state.view === 'pr' ? p.state === 'PR' : p.state !== 'PR'))
+      .sort((a, b) => draw[a.profile] - draw[b.profile] || Number(a.fdaAlert) - Number(b.fdaAlert));
+    for (const p of visible) {
+      const m = L.marker([p.lat, p.lon], {
+        icon: pinIcon(p),
+        title: p.name + ' (' + p.city + ', ' + p.state + ') — ' + PROF_LABELS[p.profile] + (p.fdaAlert ? ' — Alerta FDA' : ''),
+        alt: p.name,
+        keyboard: true,
+        zIndexOffset: (p.fdaAlert ? 1000 : 0) + (p.profile === 'big' ? 0 : 100),
+      });
+      m.bindPopup(() => plantCard(p, true), { maxWidth: 400 });
+      m.on('popupopen', () => {
+        state.selectedId = p.id;
+      });
+      m.addTo(layer);
+      markers.set(p.id, m);
+    }
+    const region = state.view === 'us' ? 'EUA Continental' : 'Porto Rico';
+    $('map-note').textContent = 'Exibindo ' + fmt(visible.length) + ' pinos em ' + region + ' (sincronizados com os filtros). Clique em um pino para abrir o cartão completo com endereço, FEI, sinal MES/EBR, alerta FDA, evidências e Google Maps.';
+  }
+
+  function setView(view, fly) {
+    state.view = view;
+    $('view-us').setAttribute('aria-pressed', String(view === 'us'));
+    $('view-pr').setAttribute('aria-pressed', String(view === 'pr'));
+    if (map && fly !== false) map.setView(VIEWS[view].center, VIEWS[view].zoom);
+  }
+
+  function renderClusters(list) {
+    const rows = CLUSTERS.map((cl) => {
+      const ps = list.filter((p) => p.cluster === cl);
+      const neo = ps.filter((p) => p.profile === 'neo').length;
+      const b503 = ps.filter((p) => p.profile === '503b').length;
+      const big = ps.filter((p) => p.profile === 'big').length;
+      return { cl, neo, b503, big, tot: ps.length, enriched: ps.filter((p) => p.enriched).length, alerts: ps.filter((p) => p.fdaAlert).length };
+    }).sort((a, b) => b.tot - a.tot);
+    const max = Math.max(1, ...rows.map((r) => r.tot));
+    $('cluster-chart').innerHTML = rows
+      .map((r) => {
+        const seg = (n, k, label) => (n ? '<div class="chart-seg ' + k + '" style="width:' + (n / max) * 100 + '%" title="' + esc(label + ': ' + n) + '">' + (n / max > 0.05 ? n : '') + '</div>' : '');
+        return '<button type="button" class="chart-row' + (state.cluster === r.cl ? ' active' : '') + '" data-cluster="' + esc(r.cl) + '" aria-label="Filtrar por ' + esc(r.cl) + '">' +
+          '<span class="chart-label">' + esc(r.cl) + '</span>' +
+          '<span class="chart-bar">' + seg(r.neo, 'neo', 'Alvo NEO (PME / CDMO)') + seg(r.b503, 'b503', 'Alvo NEO (503B)') + seg(r.big, 'big', 'Big Pharma / Âncora') + '</span>' +
+          '<span class="chart-total">' + fmt(r.tot) + '</span></button>';
+      })
+      .join('');
+    const tb = $('cluster-table').querySelector('tbody');
+    tb.innerHTML = rows
+      .map((r) => '<tr><td><button type="button" class="cluster-link" data-cluster="' + esc(r.cl) + '">' + esc(r.cl) + '</button></td>' +
+        '<td class="num">' + fmt(r.tot) + '</td><td class="num">' + fmt(r.neo) + '</td><td class="num">' + fmt(r.b503) + '</td><td class="num">' + fmt(r.big) + '</td>' +
+        '<td class="num">' + (r.tot ? Math.round(((r.neo + r.b503) / r.tot) * 100) : 0) + '%</td><td class="num">' + fmt(r.enriched) + '</td><td class="num">' + fmt(r.alerts) + '</td></tr>')
+      .join('');
+    const sum = (k) => rows.reduce((a, r) => a + r[k], 0);
+    const tot = sum('tot');
+    $('cluster-table').querySelector('tfoot').innerHTML = '<tr><td>Total</td><td class="num">' + fmt(tot) + '</td><td class="num">' + fmt(sum('neo')) + '</td><td class="num">' + fmt(sum('b503')) + '</td><td class="num">' + fmt(sum('big')) + '</td><td class="num">' + (tot ? Math.round(((sum('neo') + sum('b503')) / tot) * 100) : 0) + '%</td><td class="num">' + fmt(sum('enriched')) + '</td><td class="num">' + fmt(sum('alerts')) + '</td></tr>';
+  }
+
+  function renderEnrichment() {
+    const enr = state.plants.filter((p) => p.enriched);
+    const tot = (cl) => enr.filter((p) => !cl || p.cluster === cl).length;
+    const byStatus = (s, cl) => enr.filter((p) => p.digitalStatus === s && (!cl || p.cluster === cl)).length;
+    const alerts = (cl) => enr.filter((p) => p.fdaAlert && (!cl || p.cluster === cl)).length;
+    const kind = (re, cl) => enr.filter((p) => p.fdaAlert && re.test(p.fdaSignal || '') && (!cl || p.cluster === cl)).length;
+    const [nc, tx, fl] = ENRICHED_CLUSTERS;
+    $('enrich-text').textContent = 'Foram analisadas ' + enr.length + ' plantas Alvo NEO (PME/CDMO e 503B) nos três clusters prioritários — NC (' + tot(nc) + '), Texas (' + tot(tx) + ') e Flórida (' + tot(fl) + ') — quanto à adoção pública de MES/EBR/QMS e a sinais oficiais de inspeção da FDA. Ao todo, ' + alerts() + ' plantas apresentam alerta público da FDA (Warning Letter, Form 483 ou VAI). As demais ' + (state.plants.length - enr.length) + ' plantas do diretório nacional ainda não foram analisadas e aparecem como “Não analisado ainda”.';
+    const cards = [
+      { v: tot(nc), l: 'NC analisadas', d: alerts(nc) + ' com alerta FDA' },
+      { v: tot(tx), l: 'Texas analisadas', d: alerts(tx) + ' com alerta FDA' },
+      { v: tot(fl), l: 'Flórida analisadas', d: alerts(fl) + ' com alerta FDA' },
+      { v: alerts(), l: 'Com alerta FDA', d: kind(/Warning Letter/i) + ' com Warning Letter · ' + kind(/483/) + ' com Form 483 · ' + kind(/\bVAI\b/) + ' VAI' },
+    ];
+    $('enrich-cards').innerHTML = cards.map((c) => '<div class="kpi"><div class="kpi-value">' + fmt(c.v) + '</div><div class="kpi-label">' + esc(c.l) + '</div><div class="kpi-detail">' + esc(c.d) + '</div></div>').join('');
+    const rows = DIGITAL_STATUSES.map((s) => [s, byStatus(s, nc), byStatus(s, tx), byStatus(s, fl), byStatus(s)]);
+    rows.push(['Com alerta FDA (WL / 483 / VAI)', alerts(nc), alerts(tx), alerts(fl), alerts()]);
+    rows.push(['— com Warning Letter', kind(/Warning Letter/i, nc), kind(/Warning Letter/i, tx), kind(/Warning Letter/i, fl), kind(/Warning Letter/i)]);
+    rows.push(['— com Form 483', kind(/483/, nc), kind(/483/, tx), kind(/483/, fl), kind(/483/)]);
+    $('enrich-table').querySelector('tbody').innerHTML = rows
+      .map((r, i) => '<tr' + (r[0].startsWith('Com alerta') ? ' style="font-weight:700"' : '') + '><td>' + esc(r[0]) + '</td>' + r.slice(1).map((v) => '<td class="num">' + fmt(v) + '</td>').join('') + '</tr>')
+      .join('');
+  }
+
+  function renderDirectory(list) {
+    const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+    if (state.page > totalPages) state.page = totalPages;
+    if (state.page < 1) state.page = 1;
+    const start = (state.page - 1) * PAGE_SIZE;
+    const rows = list.slice(start, start + PAGE_SIZE);
+    const info = list.length === 0
+      ? 'Nenhuma planta com os filtros atuais'
+      : 'Mostrando ' + fmt(start + 1) + '–' + fmt(Math.min(start + PAGE_SIZE, list.length)) + ' de ' + fmt(list.length) + ' plantas (Página ' + state.page + ' de ' + totalPages + ')';
+    $('page-info').textContent = info;
+    $('page-info-2').textContent = info;
+    for (const id of ['page-prev', 'page-prev-2']) $(id).disabled = state.page <= 1;
+    for (const id of ['page-next', 'page-next-2']) $(id).disabled = state.page >= totalPages;
+    const tb = $('dir-table').querySelector('tbody');
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="9" class="muted">Nenhuma planta encontrada. Ajuste ou limpe os filtros.</td></tr>';
+      return;
+    }
+    tb.innerHTML = rows
+      .map((p) => {
+        const name = safeUrl(p.url) ? link(p.url, p.name) : esc(p.name);
+        const fda = p.enriched
+          ? '<div class="stack-cell">' + (p.fdaAlert ? '<span class="tag alert">Alerta FDA · ' + esc(alertKind(p)) + '</span>' : '') + '<span class="small">' + esc(p.fdaSignal) + '</span></div>'
+          : '<span class="small">Não analisado ainda</span>';
+        const main = '<tr data-id="' + p.id + '">' +
+          '<td>' + name + '</td>' +
+          '<td>' + esc(p.city) + ', ' + esc(p.state) + (p.zip ? ' ' + esc(p.zip) : '') + '</td>' +
+          '<td>' + esc(p.cluster) + '</td>' +
+          '<td><span class="tag ' + profClass(p.profile) + '">' + esc(PROF_LABELS[p.profile]) + '</span></td>' +
+          '<td>' + esc(p.opType) + '</td>' +
+          '<td><div class="stack-cell"><span class="tag ' + digitalClass(p.digitalStatus) + '">' + esc(p.digitalStatus) + '</span>' + (p.enriched && p.detectedStack ? '<span class="small">' + esc(p.detectedStack) + '</span>' : '') + '</div></td>' +
+          '<td>' + fda + '</td>' +
+          '<td>' + (p.fei ? esc(p.fei) : '—') + '</td>' +
+          '<td><div class="actions">' +
+          '<button type="button" class="link-btn" data-locate="' + p.id + '">Ver no mapa</button>' +
+          '<button type="button" class="link-btn" data-details="' + p.id + '" aria-expanded="' + (state.expandedId === p.id) + '">' + (state.expandedId === p.id ? 'Ocultar detalhes' : 'Detalhes') + '</button>' +
+          link(mapsHref(p), 'Google Maps') +
+          '</div></td></tr>';
+        const detail = state.expandedId === p.id ? '<tr class="dir-detail"><td colspan="9">' + plantCard(p, false) + '</td></tr>' : '';
+        return main + detail;
+      })
+      .join('');
+  }
+
+  function render() {
+    const list = filteredPlants();
+    renderKpis(list);
+    renderMap(list);
+    renderClusters(list);
+    renderDirectory(list);
+    $('toggle-big').setAttribute('aria-pressed', String(state.hideBig));
+    $('toggle-big').textContent = state.hideBig ? 'Mostrar Big Pharma' : 'Ocultar Big Pharma (Foco NEO)';
+    $('toggle-fda').setAttribute('aria-pressed', String(state.fdaOnly));
+    $('toggle-fda').textContent = state.fdaOnly ? 'Mostrar plantas com e sem alerta FDA' : 'Com Alerta FDA';
+  }
+
+  function locate(id) {
+    const p = state.plants.find((x) => x.id === id);
+    if (!p || !map) return;
+    if (!matches(p)) {
+      resetFilters(false);
+      render();
+    }
+    setView(p.state === 'PR' ? 'pr' : 'us', false);
+    state.selectedId = p.id;
+    renderMap(filteredPlants());
+    map.setView([p.lat, p.lon], p.state === 'PR' ? 11 : 9);
+    const m = markers.get(p.id);
+    if (m) m.openPopup();
+    $('mapa').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function resetFilters(rerender = true) {
+    Object.assign(state, { hideBig: false, fdaOnly: false, q: '', cluster: ALL, uf: ALL, profile: ALL, op: ALL, digital: ALL, sort: 'perfil', page: 1, expandedId: null });
+    $('q').value = '';
+    $('f-cluster').value = ALL;
+    $('f-state').value = ALL;
+    $('f-profile').value = ALL;
+    $('f-op').value = ALL;
+    $('f-digital').value = ALL;
+    $('f-sort').value = 'perfil';
+    $('csv-msg').textContent = '';
+    if (rerender) render();
+  }
+
+  function csvCell(v) {
+    return '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  }
+
+  function buildCsv(list) {
+    const header = [
+      'Empresa', 'Perfil NEO', 'Cluster', 'Tipo de Operação', 'Endereço', 'Cidade', 'Estado', 'CEP', 'FEI', 'Fonte', 'Link da fonte',
+      'Latitude', 'Longitude', 'Precisão da geocodificação',
+      'Analisada (enriquecida)', 'Sinal MES/EBR', 'Stack detectado', 'Sinal FDA', 'Alerta FDA', 'Tipo de alerta FDA', 'Evidência', 'Link da evidência', 'Link complementar', 'Google Maps',
+    ];
+    const lines = [header.map(csvCell).join(',')];
+    for (const p of list) {
+      lines.push([
+        p.name, PROF_LABELS[p.profile], p.cluster, p.opType, p.address, p.city, p.state, p.zip, p.fei, p.source, p.url,
+        p.lat, p.lon, p.geo,
+        p.enriched ? 'Sim' : 'Não', p.digitalStatus, p.detectedStack, p.fdaSignal, p.fdaAlert ? 'Sim' : 'Não', alertKind(p), p.evidenceNote, p.evidenceUrl, p.evidenceUrl2, mapsHref(p),
+      ].map(csvCell).join(','));
+    }
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
+  function downloadCsv() {
+    const list = filteredPlants();
+    try {
+      const blob = new Blob([buildCsv(list)], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'plantas-farmaceuticas-eua-neo.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      $('csv-msg').textContent = 'CSV exportado com ' + fmt(list.length) + ' plantas.';
+    } catch (e) {
+      $('csv-msg').textContent = 'Não foi possível baixar o CSV neste navegador.';
+    }
+  }
+
+  function fillSelect(id, options) {
+    $(id).innerHTML = options.map((o) => '<option value="' + esc(o) + '">' + esc(o) + '</option>').join('');
+  }
+
+  function bind() {
+    $('toggle-big').addEventListener('click', () => { state.hideBig = !state.hideBig; state.page = 1; render(); });
+    $('toggle-fda').addEventListener('click', () => { state.fdaOnly = !state.fdaOnly; state.page = 1; render(); });
+    $('clear-filters').addEventListener('click', () => resetFilters());
+    $('download-csv').addEventListener('click', downloadCsv);
+    $('download-csv-2').addEventListener('click', downloadCsv);
+    $('q').addEventListener('input', (e) => { state.q = e.target.value; state.page = 1; render(); });
+    const sel = (id, key, after) => $(id).addEventListener('change', (e) => {
+      state[key] = e.target.value;
+      state.page = 1;
+      if (after) after(e.target.value);
+      render();
+    });
+    sel('f-cluster', 'cluster', (v) => {
+      if (v === 'Porto Rico') setView('pr');
+      else if (state.view === 'pr' && v !== ALL) setView('us');
+    });
+    sel('f-state', 'uf', (v) => {
+      if (v === 'PR') setView('pr');
+      else if (state.view === 'pr' && v !== ALL) setView('us');
+    });
+    sel('f-profile', 'profile');
+    sel('f-op', 'op');
+    sel('f-digital', 'digital');
+    sel('f-sort', 'sort');
+    $('view-us').addEventListener('click', () => { setView('us'); renderMap(filteredPlants()); });
+    $('view-pr').addEventListener('click', () => { setView('pr'); renderMap(filteredPlants()); });
+    const go = (d) => { state.page += d; renderDirectory(filteredPlants()); $('diretorio').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    $('page-prev').addEventListener('click', () => go(-1));
+    $('page-prev-2').addEventListener('click', () => go(-1));
+    $('page-next').addEventListener('click', () => go(1));
+    $('page-next-2').addEventListener('click', () => go(1));
+    const pick = (d) => { resetFilters(false); state.digital = d; render(); $('mapa').scrollIntoView({ behavior: 'smooth' }); };
+    $('show-enriched').addEventListener('click', () => pick(ENRICHED_ONLY));
+    $('show-paper').addEventListener('click', () => pick('Papel / Dor Detectada'));
+    $('show-alerts').addEventListener('click', () => { resetFilters(false); state.fdaOnly = true; render(); $('mapa').scrollIntoView({ behavior: 'smooth' }); });
+
+    document.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-cluster],[data-locate],[data-details]');
+      if (!t) return;
+      if (t.hasAttribute('data-cluster')) {
+        const cl = t.getAttribute('data-cluster');
+        state.cluster = state.cluster === cl ? ALL : cl;
+        $('f-cluster').value = state.cluster;
+        state.page = 1;
+        if (state.cluster === 'Porto Rico') setView('pr');
+        else if (state.view === 'pr' && state.cluster !== ALL) setView('us');
+        render();
+        $('mapa').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (t.hasAttribute('data-locate')) {
+        locate(Number(t.getAttribute('data-locate')));
+      } else if (t.hasAttribute('data-details')) {
+        const id = Number(t.getAttribute('data-details'));
+        state.expandedId = state.expandedId === id ? null : id;
+        renderDirectory(filteredPlants());
+      }
+    });
+  }
+
+  function initMap() {
+    if (typeof L === 'undefined') {
+      $('map').innerHTML = '<p class="muted" style="padding:1rem;color:#333">Não foi possível carregar o mapa (Leaflet). Os filtros, tabelas e o CSV continuam funcionando.</p>';
+      return;
+    }
+    map = L.map('map', { preferCanvas: false, worldCopyJump: false, minZoom: 3, scrollWheelZoom: true }).setView(VIEWS.us.center, VIEWS.us.zoom);
+    // CARTO passou a exigir chave de API nos basemaps (marca d'água "API KEY REQUIRED"), por isso usamos o OpenStreetMap.
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
+      maxZoom: 19,
+    }).addTo(map);
+    layer = L.layerGroup().addTo(map);
+  }
+
+  async function init() {
+    bind();
+    try {
+      const res = await fetch('./data.json', { cache: 'no-cache' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      state.plants = data.plants;
+    } catch (e) {
+      const s = $('load-status');
+      s.textContent = 'Não foi possível carregar os dados das plantas (data.json).';
+      s.classList.add('error');
+      return;
+    }
+    $('load-status').classList.add('hidden');
+    const states = Array.from(new Set(state.plants.map((p) => p.state))).sort();
+    const ops = Array.from(new Set(state.plants.map((p) => p.opType)));
+    fillSelect('f-cluster', [ALL, ...CLUSTERS]);
+    fillSelect('f-state', [ALL, ...states]);
+    fillSelect('f-profile', [ALL, PROF_LABELS.neo, PROF_LABELS['503b'], PROF_LABELS.big]);
+    fillSelect('f-op', [ALL, ...ops]);
+    fillSelect('f-digital', [ALL, ENRICHED_ONLY, ...DIGITAL_STATUSES, NOT_ANALYZED]);
+    initMap();
+    renderEnrichment();
+    render();
+    window.__plantasEua = { state, filteredPlants, buildCsv };
+  }
+
+  init();
+})();
